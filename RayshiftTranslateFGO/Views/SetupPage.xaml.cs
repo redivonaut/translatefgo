@@ -116,6 +116,7 @@ namespace RayshiftTranslateFGO.Views
                     dep.OpenExternalStoragePage();
                 }
 
+                MessagingCenter.Unsubscribe<Application>(Xamarin.Forms.Application.Current, "manage_ext_storage_listen");
                 MessagingCenter.Subscribe<Application>(Xamarin.Forms.Application.Current, "manage_ext_storage_listen",
                     async (sender) => { Device.BeginInvokeOnMainThread(async () => await PerformSetupPost()); });
             }
@@ -178,14 +179,17 @@ namespace RayshiftTranslateFGO.Views
         public async Task ShowMessage(string title,
             string message,
             string buttonText,
-            Action afterHideCallback)
+            Func<Task> afterHideCallback)
         {
             await DisplayAlert(
                 title,
                 message,
                 buttonText);
 
-            afterHideCallback?.Invoke();
+            if (afterHideCallback != null)
+            {
+                await afterHideCallback();
+            }
         }
     }
 }
