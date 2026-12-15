@@ -35,13 +35,18 @@ namespace RayshiftTranslateFGO.Services
 
                 var token = await API.BeginAsyncUploadRequest((int)file.Length, pieceCount);
 
-                if (!token.IsSuccessful || token.Data.Status != 200)
+                if (!token.IsSuccessful || token.Data?.Status != 200 || token.Data?.Response == null)
                 {
                     throw new Exception(
-                        $"Error {token.Data.Status}: {token.Data.Message}\n{token.ErrorMessage}");
+                        $"Error {(int)token.StatusCode} {token.Data?.Status}: {token.Data?.Message}\n{token.ErrorMessage}");
                 }
 
-                Token = token.Data.Response["data"].guid;
+                if (!token.Data.Response.TryGetValue("data", out var guidResponse) || guidResponse == null)
+                {
+                    throw new Exception("Invalid upload start response: missing data.");
+                }
+
+                Token = guidResponse.guid;
 
                 file.Seek(0, SeekOrigin.Begin);
 
@@ -81,7 +86,7 @@ namespace RayshiftTranslateFGO.Services
                 size = Pieces[chunk].Length
             });
 
-            if (!resp.IsSuccessful || resp.Data.Status != 200)
+            if (!resp.IsSuccessful || resp.Data?.Status != 200)
             {
                 if (retryAllowed)
                 {
@@ -90,7 +95,7 @@ namespace RayshiftTranslateFGO.Services
                 else
                 {
                     throw new Exception(
-                        $"\n\nError {resp.Data.Status}: {resp.Data.Message}\n{resp.ErrorMessage}");
+                        $"\n\nError {(int)resp.StatusCode} {resp.Data?.Status}: {resp.Data?.Message}\n{resp.ErrorMessage}");
                 }
             }
         }
@@ -150,8 +155,8 @@ namespace RayshiftTranslateFGO.Services
             var chunkResult = await this.UploadAllChunks();
             if (!chunkResult.IsSuccessful) return new ExtraAssetReturn()
             {
-                IsSuccessful = prepareResult.IsSuccessful,
-                ErrorMessage = prepareResult.ErrorMessage
+                IsSuccessful = chunkResult.IsSuccessful,
+                ErrorMessage = chunkResult.ErrorMessage
             };
 
             // grab API response
@@ -170,12 +175,12 @@ namespace RayshiftTranslateFGO.Services
             Percent = 0;
             var startResult = await API.StartGetExtraAssets(Token, userToken, installId, region);
 
-            if (!startResult.IsSuccessful)
+            if (!startResult.IsSuccessful || startResult.Data?.Status != 200 || startResult.Data?.Response == null)
             {
                 return new ExtraAssetReturn()
                 {
                     IsSuccessful = false,
-                    ErrorMessage = string.Format(UIFunctions.GetResourceString("InstallExtraAPIFailure"), installId, startResult.StatusCode, startResult.Data?.Message)
+                    ErrorMessage = string.Format(UIFunctions.GetResourceString("InstallExtraAPIFailure"), installId, startResult.StatusCode, startResult.Data?.Message ?? startResult.ErrorMessage)
                 };
             }
 
@@ -189,18 +194,21 @@ namespace RayshiftTranslateFGO.Services
             // otherwise poll until it is with timeout
 
             var pollRetriesWithNoProgress = 0;
-            while (pollRetriesWithNoProgress < 100)
+            var pollAttempts = 0;
+            const int maxPollAttempts = 300;
+            while (pollRetriesWithNoProgress < 100 && pollAttempts < maxPollAttempts)
             {
+                pollAttempts++;
                 var pollGuid = startResult.Data.Response.PollToken;
 
                 var pollResult = await API.PollGetExtraAssets(pollGuid);
 
-                if (!pollResult.IsSuccessful)
+                if (!pollResult.IsSuccessful || pollResult.Data?.Status != 200 || pollResult.Data?.Response == null)
                 {
                     return new ExtraAssetReturn()
                     {
                         IsSuccessful = false,
-                        ErrorMessage = string.Format(UIFunctions.GetResourceString("InstallExtraAPIFailure"), installId, pollResult.StatusCode, pollResult.Data?.Message)
+                        ErrorMessage = string.Format(UIFunctions.GetResourceString("InstallExtraAPIFailure"), installId, pollResult.StatusCode, pollResult.Data?.Message ?? pollResult.ErrorMessage)
                     };
                 }
 
@@ -225,7 +233,7 @@ namespace RayshiftTranslateFGO.Services
             return new ExtraAssetReturn()
             {
                 IsSuccessful = false,
-                ErrorMessage = string.Format(UIFunctions.GetResourceString("InstallExtraAPIFailure"), installId, 500, "Timed out, no progress made after 100 seconds.")
+                ErrorMessage = string.Format(UIFunctions.GetResourceString("InstallExtraAPIFailure"), installId, 500, "Timed out waiting for extra assets.")
             };
         }
 
@@ -244,8 +252,6 @@ namespace RayshiftTranslateFGO.Services
                 };
             }
 
-            Percent = 100;
-
             var downloadedScript = downloadResponse.Content;
 
             if (string.IsNullOrWhiteSpace(downloadedScript))
@@ -258,10 +264,25 @@ namespace RayshiftTranslateFGO.Services
                 };
             }
 
+            byte[] decodedData;
+            try
+            {
+                decodedData = Convert.FromBase64String(downloadedScript);
+            }
+            catch (FormatException ex)
+            {
+                return new ExtraAssetReturn()
+                {
+                    IsSuccessful = false,
+                    ErrorMessage = string.Format(UIFunctions.GetResourceString("InstallExtraAPIFailure"), installId, downloadResponse.StatusCode, ex.Message)
+                };
+            }
+
+            Percent = 100;
             return new ExtraAssetReturn()
             {
                 IsSuccessful = true,
-                Data = Convert.FromBase64String(downloadedScript)
+                Data = decodedData
             };
         }
 
