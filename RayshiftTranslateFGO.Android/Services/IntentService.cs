@@ -206,7 +206,7 @@ namespace RayshiftTranslateFGO.Droid
 
         public bool IsShizukuServiceBound()
         {
-            return MainActivity.NextGenFS.Binder != null;
+            return MainActivity.NextGenFS?.IsBinderAlive() ?? false;
         }
 
         internal void BindShizuku()
@@ -233,7 +233,12 @@ namespace RayshiftTranslateFGO.Droid
 
                 Log.Info("TranslateFGO", $"Trying to bind NextGenFS.");
 
-                MainActivity.NextGenFS = new NextGenFSServiceConnection();
+                // Reuse the existing connection. Replacing it on every attempt discards a
+                // bind that may already be in flight and leaves Binder null forever.
+                if (MainActivity.NextGenFS == null)
+                {
+                    MainActivity.NextGenFS = new NextGenFSServiceConnection();
+                }
 
                 Shizuku.BindUserService(shizukuArgs, MainActivity.NextGenFS);
             }

@@ -459,8 +459,7 @@ namespace RayshiftTranslateFGO.Views
                         {
                             SentrySdk.CaptureException(ex);
 
-                            await DisplayAlert(AppResources.InternalError,
-                                String.Format(AppResources.InternalErrorDetails, ex.ToString()), AppResources.OK);
+                            await UIFunctions.ShowErrorAsync(this, ex);
                             _isCurrentlyUpdating = false;
                             SwitchErrorObjects(true);
                         }
@@ -475,8 +474,7 @@ namespace RayshiftTranslateFGO.Views
                 {
                     SentrySdk.CaptureException(ex);
 
-                    await DisplayAlert(AppResources.InternalError,
-                        String.Format(AppResources.InternalErrorDetails, ex.ToString()), AppResources.OK);
+                    await UIFunctions.ShowErrorAsync(this, ex);
                     _isCurrentlyUpdating = false;
                     SwitchErrorObjects(true);
                 }
@@ -485,8 +483,7 @@ namespace RayshiftTranslateFGO.Views
             {
                 SentrySdk.CaptureException(ex);
                 
-                await DisplayAlert(AppResources.InternalError,
-                    String.Format(AppResources.InternalErrorDetails, ex.ToString()), AppResources.OK);
+                await UIFunctions.ShowErrorAsync(this, ex);
                 _isCurrentlyUpdating = false;
                 SwitchErrorObjects(true);
             }
@@ -765,8 +762,7 @@ namespace RayshiftTranslateFGO.Views
                 SentrySdk.CaptureException(ex);
                 successSendTask = rest.SendSuccess(region, language, TranslationInstallType.Manual, toInstall,
                     false, ex.ToString(), _accessMode == ContentType.StorageFramework);
-                await DisplayAlert(AppResources.InternalError,
-                    String.Format(AppResources.InternalErrorDetails, ex.ToString()), AppResources.OK);
+                await UIFunctions.ShowErrorAsync(this, ex);
             }
 
             await successSendTask;
@@ -835,8 +831,7 @@ namespace RayshiftTranslateFGO.Views
             catch (Exception ex)
             {
                 SentrySdk.CaptureException(ex);
-                await DisplayAlert(AppResources.InternalError,
-                    String.Format(AppResources.InternalErrorDetails, ex.ToString()), AppResources.OK);
+                await UIFunctions.ShowErrorAsync(this, ex);
             }
             await UpdateTranslationList();
         }

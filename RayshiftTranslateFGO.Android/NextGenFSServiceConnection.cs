@@ -19,6 +19,8 @@ namespace RayshiftTranslateFGO.Droid
         static readonly JniPeerMembers _members = new XAPeerMembers("io/rayshift/translatefgo$Default", typeof(NGFSServiceDefault));
         public INGFSService Binder { get; private set; }
 
+        private IBinder _rawBinder;
+
         private static object FileTransferLock = new object();
 
         private static readonly string BinderError =
@@ -35,16 +37,34 @@ namespace RayshiftTranslateFGO.Droid
         {
             if (service != null && service.PingBinder())
             {
+                _rawBinder = service;
                 Binder = NGFSServiceStub.AsInterface(service);
                 Log.Info("TranslateFGO", "NGFS bound; pid=" + Os.Getpid() + ", uid=" + Os.Getuid());
                 MessagingCenter.Send(Xamarin.Forms.Application.Current, "shizuku_bound");
+            }
+            else
+            {
+                // Previously this failed silently, which is why the setup screen appeared
+                // to do nothing when Shizuku was running but the service was unavailable.
+                _rawBinder = null;
+                Log.Warn("TranslateFGO", $"NGFS connected with a dead/null binder: {name?.ClassName}");
             }
         }
         public void OnServiceDisconnected(ComponentName name)
         {
             Log.Warn("TranslateFGO", "NGFS unbound");
             MessagingCenter.Send(Xamarin.Forms.Application.Current, "shizuku_unbound");
+            _rawBinder = null;
             Binder = null;
+        }
+
+        /// <summary>
+        /// A non-null Binder is not enough: the remote service can die without the
+        /// disconnect callback arriving. Ping the original IBinder as well.
+        /// </summary>
+        public bool IsBinderAlive()
+        {
+            return Binder != null && _rawBinder != null && _rawBinder.PingBinder();
         }
 
         public void Destroy()

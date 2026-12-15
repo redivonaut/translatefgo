@@ -1,10 +1,9 @@
-﻿using RayshiftTranslateFGO.Services;
+using RayshiftTranslateFGO.Services;
 using RayshiftTranslateFGO.ViewModels;
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
+using Sentry;
 using Xamarin.Essentials;
 using Xamarin.Forms;
 using Xamarin.Forms.Xaml;
@@ -14,6 +13,15 @@ namespace RayshiftTranslateFGO.Views
     [XamlCompilation(XamlCompilationOptions.Compile)]
     public partial class ShizukuSetupPage : ContentPage
     {
+        // Binding is asynchronous and may never call back (e.g. a dead or incompatible
+        // Shizuku binder). Never leave the user on a screen that appears to do nothing.
+        private const int BindTimeoutMs = 10000;
+        private const int BindRetryMs = 1000;
+        private const int PollIntervalMs = 500;
+
+        private bool _shizukuCheckRunning;
+        private bool _setupCompleted;
+
         public ShizukuSetupPage(bool needToLoadMain = false)
         {
             InitializeComponent();
@@ -34,7 +42,6 @@ namespace RayshiftTranslateFGO.Views
         public void Unsubscribe()
         {
             MessagingCenter.Unsubscribe<Application>(Xamarin.Forms.Application.Current, "return_to_main_page_shizuku");
-            MessagingCenter.Unsubscribe<Application>(Xamarin.Forms.Application.Current, "shizuku_bound");
         }
 
         public async Task ReturnToMainPage()
@@ -54,41 +61,97 @@ namespace RayshiftTranslateFGO.Views
                 Navigation.InsertPageBefore(new MainPage(), this);
                 await Navigation.PopAsync(true);
             }
-            
+
         }
 
         public async Task ShizukuCheck()
         {
-            MessagingCenter.Unsubscribe<Application>(Xamarin.Forms.Application.Current, "shizuku_bound");
+            // Ignore repeated taps while a check is already in progress; a second bind
+            // request can replace a pending connection and make the first one stale.
+            if (_shizukuCheckRunning) return;
+
+            _shizukuCheckRunning = true;
+            _setupCompleted = false;
+            ShizukuCheckButton.IsEnabled = false;
+            SetStatus(AppResources.ShizukuLoading);
+
             var intentService = DependencyService.Get<IIntentService>();
-
-            if (!intentService.IsShizukuAvailable())
+            try
             {
-                intentService.MakeToast(AppResources.ShizukuNotInstalled);
-                return;
+                if (!intentService.IsShizukuAvailable())
+                {
+                    intentService.MakeToast(AppResources.ShizukuNotInstalled);
+                    SetStatus(AppResources.ShizukuNotInstalled);
+                    return;
+                }
+
+                if (intentService.IsShizukuServiceBound())
+                {
+                    await CompleteShizukuSetup();
+                    return;
+                }
+
+                intentService.CheckShizukuPerm(true);
+
+                // Poll for the binder instead of relying only on the "shizuku_bound"
+                // message: if binding fails the callback never arrives and the old
+                // code left the user stuck here with no feedback at all.
+                var waited = 0;
+                var retried = false;
+                while (waited < BindTimeoutMs && !intentService.IsShizukuServiceBound())
+                {
+                    await Task.Delay(PollIntervalMs);
+                    waited += PollIntervalMs;
+
+                    if (!retried && waited >= BindRetryMs && intentService.IsShizukuAvailable())
+                    {
+                        retried = true;
+                        intentService.CheckShizukuPerm(true);
+                    }
+                }
+
+                if (intentService.IsShizukuServiceBound())
+                {
+                    await CompleteShizukuSetup();
+                    return;
+                }
+
+                intentService.MakeToast(AppResources.ShizukuConnectFailure);
+                SetStatus(AppResources.ShizukuConnectFailure);
             }
-
-            if (intentService.IsShizukuServiceBound())
+            catch (Exception ex)
             {
-                intentService.MakeToast(AppResources.Android11SetupSuccessful);
-                Preferences.Set("UseShizuku", true);
-                Preferences.Set("DefaultFSMode", "Shizuku");
-                Preferences.Set("IsAccessUpgraded", 0);
-                await ReturnToMainPage();
-                return;
+                SentrySdk.CaptureException(ex);
+                DependencyService.Get<IIntentService>()?.MakeToast(AppResources.ShizukuConnectFailure);
+                SetStatus(AppResources.ShizukuConnectFailure);
             }
-
-            MessagingCenter.Subscribe<Application>(Xamarin.Forms.Application.Current, "shizuku_bound", (sender) =>
+            finally
             {
-                intentService.MakeToast(AppResources.Android11SetupSuccessful);
-                Preferences.Set("UseShizuku", true);
-                Preferences.Set("DefaultFSMode", "Shizuku");
-                Preferences.Set("IsAccessUpgraded", 0);
-                Device.BeginInvokeOnMainThread(async () => await ReturnToMainPage());
-            });
+                // The page may already have been popped by a successful setup.
+                if (!_setupCompleted)
+                {
+                    ShizukuCheckButton.IsEnabled = true;
+                }
+                _shizukuCheckRunning = false;
+            }
+        }
 
-            intentService.CheckShizukuPerm(true);
+        private async Task CompleteShizukuSetup()
+        {
+            _setupCompleted = true;
+            SetStatus("");
+            DependencyService.Get<IIntentService>().MakeToast(AppResources.Android11SetupSuccessful);
+            Preferences.Set("UseShizuku", true);
+            Preferences.Set("DefaultFSMode", "Shizuku");
+            Preferences.Set("IsAccessUpgraded", 0);
+            await ReturnToMainPage();
+        }
 
+        private void SetStatus(string message)
+        {
+            if (StatusLabel == null) return;
+            StatusLabel.Text = message;
+            StatusLabel.IsVisible = !string.IsNullOrEmpty(message);
         }
     }
 }
