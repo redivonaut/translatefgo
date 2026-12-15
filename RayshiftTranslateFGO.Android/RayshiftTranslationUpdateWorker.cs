@@ -112,13 +112,29 @@ namespace RayshiftTranslateFGO.Droid
 
                 installedBundle = JsonConvert.DeserializeObject<TranslationList>(installedScriptString);
 
+                // The game can be uninstalled or lose access between setup and an
+                // automatic update. First() below would then throw and be reported as
+                // an internal error; treat it as a normal "nothing to update" case.
+                var regionInstances = installedFgoInstances
+                    .Where(w => w.Region == (FGORegion)region)
+                    .OrderByDescending(o => o.LastModified)
+                    .ToList();
+
+                if (regionInstances.Count == 0)
+                {
+                    Log.Warn(TAG, $"No installed game found for region {region} during automatic update.");
+                    await rest.SendSuccess((FGORegion)region, (int)installedBundle.Language,
+                        TranslationInstallType.Automatic, installedBundle.Group,
+                        false, "No installed game found for the requested region.", android11Access);
+                    return 0;
+                }
 
                 var installResult = await sm.InstallScript(
                     android11Access ? ContentType.StorageFramework : ContentType.DirectAccess,
                     (FGORegion)region,
-                    installedFgoInstances.Where(w => w.Region == (FGORegion)region).Select(s => s.Path).ToList(),
+                    regionInstances.Select(s => s.Path).ToList(),
                     installedBundle.Group,
-                    installedFgoInstances.OrderByDescending(o => o.LastModified)?.First(o => o.Region == (FGORegion)region)?.AssetStorage,
+                    regionInstances.First().AssetStorage,
                     null
                 );
 
