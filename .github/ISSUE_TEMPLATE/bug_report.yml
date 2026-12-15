@@ -1,0 +1,91 @@
+name: Bug report
+description: Report a problem with Translate FGO
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please include as much detail as you can.
+        Screenshots are helpful, but please also paste any error text so it can be searched.
+
+  - type: input
+    id: device
+    attributes:
+      label: Device or emulator
+      description: Model name, or emulator plus version
+      placeholder: e.g. Redmi Note 14 5G, Poco X7 Pro, LDPlayer 9
+    validations:
+      required: true
+
+  - type: input
+    id: android
+    attributes:
+      label: Android version
+      placeholder: e.g. Android 14, HyperOS 2.0
+    validations:
+      required: true
+
+  - type: input
+    id: app_version
+    attributes:
+      label: Translate FGO version
+      placeholder: e.g. 2.3.6
+    validations:
+      required: true
+
+  - type: dropdown
+    id: shizuku
+    attributes:
+      label: Shizuku
+      description: Which Shizuku build are you using, if any?
+      options:
+        - Not using Shizuku
+        - Official Shizuku
+        - Patched Shizuku (thedjchi fork)
+        - Not sure
+    validations:
+      required: true
+
+  - type: input
+    id: shizuku_version
+    attributes:
+      label: Shizuku version
+      placeholder: e.g. 13.6.0, v13.7.0-thedjchi
+    validations:
+      required: false
+
+  - type: input
+    id: fgo
+    attributes:
+      label: FGO region and version
+      placeholder: e.g. JP or NA, game version if known
+    validations:
+      required: false
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the app
+        2. Tap ...
+        3. See ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: error
+    attributes:
+      label: Error message or what happened
+      description: Please paste the text, not only a screenshot. Redact anything private.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: searched
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues for the same problem
+          required: true
