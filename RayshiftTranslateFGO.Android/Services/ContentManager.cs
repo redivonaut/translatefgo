@@ -124,11 +124,11 @@ namespace RayshiftTranslateFGO.Droid
                         File.Delete(fixedPath);
                     }
 
-                    var fileHandle = File.Create(fixedPath, 4096, FileOptions.None);
-
-                    await fileHandle.WriteAsync(contents);
-                    await fileHandle.FlushAsync();
-                    fileHandle.Close();
+                    using (var fileHandle = File.Create(fixedPath, 4096, FileOptions.None))
+                    {
+                        await fileHandle.WriteAsync(contents);
+                        await fileHandle.FlushAsync();
+                    }
                     return true;
 
                 case ContentType.StorageFramework:
@@ -348,21 +348,27 @@ namespace RayshiftTranslateFGO.Droid
                 case ContentType.StorageFramework:
                     var baseUri = Uri.Parse(storageLocationBase);
                     var contentPath = DocumentsContract.BuildDocumentUriUsingTree(baseUri, filePath);
-                    var descriptor = AppContentResolver.OpenAssetFileDescriptor(contentPath!, "r");
-
-                    if (descriptor == null)
+                    using (var descriptor = AppContentResolver.OpenAssetFileDescriptor(contentPath!, "r"))
                     {
-                        throw new Exception($"File descriptor null, tried to open {contentPath}.");
-                    }
+                        if (descriptor == null)
+                        {
+                            throw new Exception($"File descriptor null, tried to open {contentPath}.");
+                        }
 
-                    var readStream = descriptor.CreateInputStream();
-                    if (readStream == null || !readStream.CanRead)
-                    {
-                        throw new Exception("Cannot read the readStream.");
+                        using (var readStream = descriptor.CreateInputStream())
+                        {
+                            if (readStream == null || !readStream.CanRead)
+                            {
+                                throw new Exception("Cannot read the readStream.");
+                            }
+
+                            using (var output = new MemoryStream())
+                            {
+                                await readStream.CopyToAsync(output);
+                                return output.ToArray();
+                            }
+                        }
                     }
-                    byte[] outputBuffer = new byte[readStream.Length];
-                    await readStream.ReadAsync(outputBuffer);
-                    return outputBuffer;
                 case ContentType.Shizuku:
                     var error = new NGFSError();
                     var fileContents = MainActivity.NextGenFS.ReadExistingFile(filePath, error);
@@ -387,7 +393,7 @@ namespace RayshiftTranslateFGO.Droid
                     // check file exists
                     Uri contentPath;
 
-                    if (!forceNew)
+                    if (!forceNew || GetPathIfFileExists(accessType, filePath, storageLocationBase).Exists)
                     {
                         var fileExistPath = this.GetPathIfFileExists(accessType, filePath, storageLocationBase);
 
@@ -401,6 +407,7 @@ namespace RayshiftTranslateFGO.Droid
                             var documentFile =
                                 newFile.CreateFile("application/octet-stream", Path.GetFileName(filePath));
 
+                            if (documentFile == null) throw new Exception($"Could not create file {filePath}.");
                             contentPath = documentFile.Uri;
                         }
                         else
@@ -419,22 +426,28 @@ namespace RayshiftTranslateFGO.Droid
                         var documentFile =
                             newFile.CreateFile("application/octet-stream", Path.GetFileName(filePath));
 
-                        contentPath = documentFile.Uri;
+                        if (documentFile == null) throw new Exception($"Could not create file {filePath}.");
+                            contentPath = documentFile.Uri;
                     }
 
-                    var descriptor = AppContentResolver.OpenAssetFileDescriptor(contentPath!, "w");
-
-                    if (descriptor == null)
+                    using (var descriptor = AppContentResolver.OpenAssetFileDescriptor(contentPath!, "w"))
                     {
-                        throw new Exception($"File descriptor null, tried to open {contentPath}.");
-                    }
+                        if (descriptor == null)
+                        {
+                            throw new Exception($"File descriptor null, tried to open {contentPath}.");
+                        }
 
-                    var writeStream = descriptor.CreateOutputStream();
-                    if (writeStream == null || !writeStream.CanWrite)
-                    {
-                        throw new Exception("Cannot write the writeStream.");
+                        using (var writeStream = descriptor.CreateOutputStream())
+                        {
+                            if (writeStream == null || !writeStream.CanWrite)
+                            {
+                                throw new Exception("Cannot write the writeStream.");
+                            }
+
+                            await writeStream.WriteAsync(bytes);
+                            await writeStream.FlushAsync();
+                        }
                     }
-                    await writeStream.WriteAsync(bytes);
                     return true;
                 case ContentType.Shizuku:
                     var error = new NGFSError();
@@ -719,7 +732,7 @@ namespace RayshiftTranslateFGO.Droid
 
             try
             {
-                var c = AppContentResolver.Query(children, projection, null, null, null);
+                using var c = AppContentResolver.Query(children, projection, null, null, null);
 
                 if (c == null) return new List<FolderChildren>(); // Return empty if the folder can't be accessed
 
@@ -737,7 +750,7 @@ namespace RayshiftTranslateFGO.Droid
                     folderChildren.Add(new FolderChildren()
                     {
                         Path = fPath,
-                        LastModified = long.Parse(lastModified!)
+                        LastModified = long.TryParse(lastModified, out var parsedModified) ? parsedModified : 0
                     });
                 }
 
