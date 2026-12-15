@@ -181,7 +181,10 @@ namespace RayshiftTranslateFGO.Droid
                 var pref = App.GetViewModel<PreInitializeViewModel>().Cache.Get<string>("TemporaryProcessName");
                 App.GetViewModel<PreInitializeViewModel>().Cache.Remove("TemporaryProcessName");
 
-                if (pref != whichFGO)
+                // The expected package is kept only in memory and can be lost if the
+                // process is recreated while DocumentsUI is in the foreground. The
+                // selected folder package has already been validated above.
+                if (!string.IsNullOrEmpty(pref) && pref != whichFGO)
                 {
                     var infoText = UIFunctions.GetResourceString("FGOWrongGameSelected");
                     var errorMessage = infoText;
@@ -221,6 +224,7 @@ namespace RayshiftTranslateFGO.Droid
                     var errorText = UIFunctions.GetResourceString("UnknownError");
                     var errorMessage = String.Format(errorText, ex.ToString());
                     Toast.MakeText(this.Context, errorMessage, ToastLength.Long)?.Show();
+                    return;
                 }
 
                 // If we got this far, all is well
@@ -232,7 +236,8 @@ namespace RayshiftTranslateFGO.Droid
                 Preferences.Set("StorageType", (int)ContentType.StorageFramework);
 
                 var locationJson = Preferences.Get("StorageLocations", "{}");
-                var locations = JsonConvert.DeserializeObject<Dictionary<string, string>>(locationJson);
+                var locations = JsonConvert.DeserializeObject<Dictionary<string, string>>(locationJson)
+                                ?? new Dictionary<string, string>();
 
                 locations[whichFGO] = uri?.ToString();
 
