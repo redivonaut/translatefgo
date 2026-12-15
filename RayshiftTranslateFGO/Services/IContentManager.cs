@@ -61,6 +61,14 @@ namespace RayshiftTranslateFGO.Services
         public Task<bool> RemoveFileIfExists(ContentType accessType, string filename, string storageLocationBase);
 
         /// <summary>
+        /// Find saved folder URIs that can no longer be read, e.g. after a factory
+        /// reset or when an emulator's document provider changes.
+        /// </summary>
+        /// <param name="storageLocations"></param>
+        /// <returns>The package names whose saved location is no longer usable</returns>
+        public IList<string> GetInaccessibleStorageLocations(Dictionary<string, string> storageLocations);
+
+        /// <summary>
         /// Clear cache
         /// </summary>
         public void ClearCache();

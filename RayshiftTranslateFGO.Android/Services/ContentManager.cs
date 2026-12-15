@@ -180,6 +180,37 @@ namespace RayshiftTranslateFGO.Droid
             }
         }
 
+        public IList<string> GetInaccessibleStorageLocations(Dictionary<string, string> storageLocations)
+        {
+            var inaccessible = new List<string>();
+            if (storageLocations == null) return inaccessible;
+
+            // GetFolderChildren caches results, so make sure we query the current
+            // state of the saved URI rather than an earlier empty result.
+            ClearCache();
+            foreach (var location in storageLocations)
+            {
+                if (!AppNames.ValidAppNames.Contains(location.Key)) continue;
+                if (string.IsNullOrWhiteSpace(location.Value))
+                {
+                    inaccessible.Add(location.Key);
+                    continue;
+                }
+
+                try
+                {
+                    var children = GetFolderChildren(Uri.Parse(location.Value), "");
+                    if (children.Count == 0) inaccessible.Add(location.Key);
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn("TranslateFGO", $"Saved storage location for {location.Key} is no longer accessible: {ex}");
+                    inaccessible.Add(location.Key);
+                }
+            }
+            return inaccessible;
+        }
+
         public void ClearCache()
         {
             _folderCache.Clear();

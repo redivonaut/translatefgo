@@ -212,6 +212,33 @@ namespace RayshiftTranslateFGO.Views
 
             var cm = DependencyService.Get<IContentManager>();
 
+            // Saved folder URIs can become invalid (factory reset, emulator document
+            // provider changes). Previously that was reported as "FGO not found", and
+            // the reconfigure button stayed disabled because the stale entry was
+            // still in the dictionary. Drop stale entries and return to setup.
+            Dictionary<string, string> storageLocations;
+            try
+            {
+                var locationJson = Preferences.Get("StorageLocations", "{}");
+                storageLocations = JsonConvert.DeserializeObject<Dictionary<string, string>>(locationJson)
+                                   ?? new Dictionary<string, string>();
+            }
+            catch (JsonException)
+            {
+                storageLocations = new Dictionary<string, string>();
+            }
+
+            var inaccessibleLocations = cm.GetInaccessibleStorageLocations(storageLocations);
+            foreach (var key in inaccessibleLocations)
+            {
+                storageLocations.Remove(key);
+            }
+            if (inaccessibleLocations.Count > 0)
+            {
+                Preferences.Set("StorageLocations", JsonConvert.SerializeObject(storageLocations));
+            }
+            var storageNeedsSetup = inaccessibleLocations.Count > 0 || storageLocations.Count == 0;
+
             if (cm.CheckBasicAccess())
             {
                 if (gotoUpdate)
@@ -242,7 +269,7 @@ namespace RayshiftTranslateFGO.Views
                     await GotoAnnouncementPage();
                 }
             }
-            else if (string.IsNullOrWhiteSpace(Preferences.Get("StorageLocations", "")))
+            else if (storageNeedsSetup)
             {
                 if (gotoUpdate)
                 {
