@@ -493,7 +493,12 @@ namespace RayshiftTranslateFGO.Services
 
             request.AddParameter("application/json; charset=utf-8", SimpleJson.SerializeObject(sendObject), ParameterType.RequestBody);
 
-            return (await ExecuteAsync<BaseAPIResponse>(request)).Data;
+            var response = await ExecuteAsync<BaseAPIResponse>(request);
+            return response.Data ?? new BaseAPIResponse
+            {
+                Status = (int)response.StatusCode,
+                Message = response.ErrorMessage
+            };
         }
 
         public async Task<BaseAPIResponse> SendSuccess(FGORegion region, int language, TranslationInstallType installType, int groupId, bool success, string errorMessage, bool isAndroid11Install, bool isArt = false)
@@ -531,7 +536,12 @@ namespace RayshiftTranslateFGO.Services
 
             request.AddParameter("application/json; charset=utf-8", SimpleJson.SerializeObject(sendObject), ParameterType.RequestBody);
 
-            return (await ExecuteAsync<BaseAPIResponse>(request)).Data;
+            var response = await ExecuteAsync<BaseAPIResponse>(request);
+            return response.Data ?? new BaseAPIResponse
+            {
+                Status = (int)response.StatusCode,
+                Message = response.ErrorMessage
+            };
         }
     }
 }
