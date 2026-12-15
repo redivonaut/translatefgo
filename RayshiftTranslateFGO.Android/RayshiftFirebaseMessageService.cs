@@ -38,14 +38,15 @@ namespace RayshiftTranslateFGO.Droid
             if (message.From == $"/topics/{MainActivity.CHANNEL_ID}")
             {
                 Log.Debug(TAG, "Received an announcement.");
-                SendNotification(message.GetNotification().Body, message.GetNotification().Title, message.Data);
+                var notification = message.GetNotification();
+                SendNotification(notification?.Body, notification?.Title, message.Data);
             }
             else if (message.From == $"/topics/{MainActivity.UPDATE_CHANNEL_NAME}" &&
                      !Preferences.ContainsKey("DisableAutoUpdate"))
             {
                 Log.Debug(TAG, "Received an update request.");
 
-                if (!message.Data.ContainsKey("region") || !int.TryParse(message.Data["region"], out var region))
+                if (message.Data == null || !message.Data.ContainsKey("region") || !int.TryParse(message.Data["region"], out var region))
                 {
                     Log.Warn(TAG, "Firebase message missing region.");
                     return;
@@ -97,15 +98,19 @@ namespace RayshiftTranslateFGO.Droid
         {
             var intent = new Intent(this, typeof(MainActivity));
             intent.AddFlags(ActivityFlags.ClearTop);
-            foreach (var key in data.Keys)
+            if (data != null)
             {
-                intent.PutExtra(key, data[key]);
+                foreach (var key in data.Keys)
+                {
+                    intent.PutExtra(key, data[key]);
+                }
             }
 
+            // Targeting API 31+ requires an explicit mutability flag.
             var pendingIntent = PendingIntent.GetActivity(this,
                 MainActivity.NOTIFICATION_ID,
                 intent,
-                PendingIntentFlags.OneShot);
+                PendingIntentFlags.OneShot | PendingIntentFlags.Immutable);
 
             var notificationBuilder = new NotificationCompat.Builder(this, MainActivity.CHANNEL_ID)
                 .SetSmallIcon(Resource.Drawable.ic_action_book)
