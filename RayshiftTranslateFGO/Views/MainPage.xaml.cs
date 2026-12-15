@@ -163,7 +163,8 @@ namespace RayshiftTranslateFGO.Views
 
             bool addAnnouncementPage = false;
 
-            while (!response.IsSuccessful)
+            while (!response.IsSuccessful || response.Data?.Response == null ||
+                   (response.Data.Response.Action == "update" && response.Data.Response.Update == null))
             {
                 var errorMessage = !string.IsNullOrEmpty(response.Data?.Message) 
                     ? $"{AppResources.VersionErrorMessage}\n{response.Data.Status}: {response.Data.Message}" 
@@ -175,12 +176,13 @@ namespace RayshiftTranslateFGO.Views
                 if (!doRetry)
                 {
                     DependencyService.Get<IIntentService>()?.ExitApplication();
+                    return;
                 }
 
                 response = await rest.GetVersionAPIResponse();
             }
 
-            bool gotoUpdate = response.Data.Response.Action == "update" && Preferences.Get("IgnoreUpdate", 0) < response.Data.Response.Update.AppVer;
+            bool gotoUpdate = response.Data.Response.Action == "update" && response.Data.Response.Update != null && Preferences.Get("IgnoreUpdate", 0) < response.Data.Response.Update.AppVer;
 
             // announcements
             if (response.Data.Response.Announcement != null)

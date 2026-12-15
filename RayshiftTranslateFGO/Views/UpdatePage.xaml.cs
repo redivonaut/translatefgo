@@ -29,7 +29,7 @@ namespace RayshiftTranslateFGO.Views
                 : AppResources.UpdateOptionalDescription;
 
             StringBuilder sb = new StringBuilder();
-            foreach (var change in updateDetails.UpdateChanges)
+            foreach (var change in updateDetails.UpdateChanges ?? new List<string>())
             {
                 sb.AppendLine($"\u2022 {change}");
             }
