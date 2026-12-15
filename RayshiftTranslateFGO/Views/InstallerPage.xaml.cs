@@ -757,7 +757,11 @@ namespace RayshiftTranslateFGO.Views
                 }
                 else
                 {
-                    throw;
+                    SentrySdk.CaptureException(ex);
+                    successSendTask = rest.SendSuccess(region, language, TranslationInstallType.Manual, toInstall,
+                        false, ex.ToString(), _accessMode == ContentType.StorageFramework);
+                    await DisplayAlert(AppResources.InternalError,
+                        String.Format(AppResources.InternalErrorDetails, ex.ToString()), AppResources.OK);
                 }
             }
             catch (Exception ex)
@@ -769,7 +773,10 @@ namespace RayshiftTranslateFGO.Views
                     String.Format(AppResources.InternalErrorDetails, ex.ToString()), AppResources.OK);
             }
 
-            await successSendTask;
+            if (successSendTask != null)
+            {
+                await successSendTask;
+            }
             await UpdateTranslationList();
             //SwitchButtons(true);
 

@@ -521,7 +521,11 @@ namespace RayshiftTranslateFGO.Views
                 }
                 else
                 {
-                    throw;
+                    SentrySdk.CaptureException(ex);
+                    successSendTask = rest.SendSuccess(region, -1, TranslationInstallType.Manual, -1,
+                        false, ex.ToString(), _accessMode == ContentType.StorageFramework, true);
+                    await DisplayAlert(AppResources.InternalError,
+                        String.Format(AppResources.InternalErrorDetails, ex.ToString()), AppResources.OK);
                 }
             }
             catch (Exception ex)
@@ -533,7 +537,10 @@ namespace RayshiftTranslateFGO.Views
                     String.Format(AppResources.InternalErrorDetails, ex.ToString()), AppResources.OK);
             }
 
-            await successSendTask;
+            if (successSendTask != null)
+            {
+                await successSendTask;
+            }
             await UpdateArtList();
         }
 
